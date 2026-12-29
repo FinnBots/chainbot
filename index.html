@@ -1581,7 +1581,8 @@ if(!HEADLESS){
   function doHelp(){ const r=help(s); if (r.given) after(r); else if (r.ok){ blip(700,0.08); say(s, 'One letter from Bot 2969, free of misses.', 2400); } }
   cv.style.touchAction='none';
   cv.addEventListener('pointerdown', e=>{ e.preventDefault(); if (inBeatNow()){ next(s); return; } if (!canAct()) return; const p=toGame(e);
-    if (!s.noHints && inside(p,HINT,8)){ doHelp(); return; } const K=KEYS.find(b=>inside(p,b,KG/2)); if (K) press(K.k); });
+    if (!s.noHints && inside(p,HINT,8)){ doHelp(); return; } const K=KEYS.find(b=>inside(p,b,KG/2)); if (K) press(K.k);
+    else if (p.y>RUN.top){ blip(300,0.04); say(s, 'Tap the letters below to spell the word', 2600); } });   /* a tap on the word's own squares did nothing (29 Dec, newcomer.js TOUCH) */
   addEventListener('keydown',e=>{
     if (e.key==='Escape'){ if (rulesO.classList.contains('show')) closeRules(); return; }
     if (e.ctrlKey||e.metaKey||e.altKey) return;
@@ -1595,7 +1596,7 @@ if(!HEADLESS){
   function idleForPaid(){ s=freshRun(); resetUi(); active=false; }
   function resumeFree(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; overO.classList.remove('show'); }
   /* the first move, for the finger that shows it (hand-layer.js): the next letter of the first word */
-  function hint(){ if (!canAct() || s.level || s.at>1 || s.entry.length>1 || s.lives<MISSES) return null; const c=word(s)[shown(s).length], K=KEYS.find(k=>k.k===c); return K ? { tap:[[(K.x+K.w/2)/RUN.w,(K.y+K.h/2)/RUN.h]] } : null; }
+  function hint(){ if (!canAct() || s.level || s.at>1 || s.entry.length>1 || s.lives<MISSES) return null; const c=word(s)[shown(s).length], K=KEYS.find(k=>k.k===c); return K ? { tap:[(K.x+K.w/2)/RUN.w,(K.y+K.h/2)/RUN.h] } : null; }
   window.CHAINBOTEngine = { hint:hint, start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s, shareResult, shareSecrets };
   function endRun(){ active=false; syncHUD();
     const res={ score:s.score|0, chains:okChains()|0, words:wordsAll()|0, timeMs:Math.round(s.timeMs), won:s.won };
