@@ -1307,10 +1307,10 @@ html.fb-swipe #padUL,html.fb-swipe #padUR,html.fb-swipe #padDL,html.fb-swipe #pa
       <ul class="rules">
         <li>Every word joins the one above it. <b>BOOK</b>, <b>WORM</b>, <b>HOLE</b>: bookworm, then wormhole.</li>
         <li>You see the <b>first</b> and the <b>last</b> word of the chain. For the next word you get its first letter and its length.</li>
-        <li>Type the word and press <b>ENTER</b>. Right: the chain grows.</li>
+        <li>Free play: <b>tap</b> the word that fits in the first chain; later, <b>STUCK?</b> shows three to tap. Otherwise spell the word and press <b>ENTER</b>.</li>
         <li>Wrong: one more letter opens, the word is worth less, and one of your <b>five misses</b> is gone. No misses left and the chain snaps.</li>
         <li><b>Three new chains every day</b>: 5, 6 and 7 words long. A chain with no miss and no help earns a bonus. A perfect day scores <b>920</b>.</li>
-        <li>On a keyboard: just type, then Enter.</li>
+        <li>On a keyboard you can also type, then Enter.</li>
       </ul>
       <p class="safe">Free play never touches a wallet, never asks for a seed phrase, and never moves a Bot.</p>
       <div class="lnks">
@@ -1386,6 +1386,7 @@ const BANK = 'air port craft line bag ship mail|ant hill|any one way body thing|
 const NEXT = {}; BANK.split('|').forEach(l=>{ const w=l.split(' '); NEXT[w[0]]=w.slice(1); });
 /* fair: from the word above, the first letter and the length leave ONE word in the bank */
 const only = (a, b) => (NEXT[a]||[]).filter(x=>x[0]===b[0]&&x.length===b.length).length===1;
+const WORDS = [...new Set(BANK.split(/[| ]/))];
 const STEP = {}; for (const a in NEXT) STEP[a]=NEXT[a].filter(b=>only(a,b));
 /* every fair chain of n words, once. The deal picks a WORD first, each as likely as the next, then a chain that holds it: so the days do not repeat themselves */
 const ALL = {}, EVEN = 0.4;
@@ -1402,7 +1403,7 @@ function newRun(){
   const s={ phase:'play', beat:'', beatT:0, seed, chains:LEVELS.map(L=>deal(L.n,r,used)), level:0, results:[], runLeft:RUN_MS, timeMs:0, score:0, won:false, msg:'', msgT:0, shakeT:0, lives:MISSES };
   enter(s); return s;
 }
-function enter(s){ s.at=1; s.open=1; s.entry=''; s.lives=MISSES; s.helped=false; s.got=[]; s.tried=[]; s.level0=s.score; }
+function enter(s){ s.at=1; s.open=1; s.entry=''; s.lives=MISSES; s.helped=false; s.got=[]; s.tried=[]; s.asked=false; s.level0=s.score; }
 const cur = s => s.chains[s.level];
 const inChain = s => s.phase==='play' && s.beat==='';
 const word = s => cur(s)[s.at];
@@ -1412,12 +1413,21 @@ function say(s, m, ms){ s.msg=m; s.msgT=ms||2600; }
 /* ---- PLAYER ACTIONS (the browser half and the gates both call these) ------- */
 function type(s, c){ if (!inChain(s) || !/^[a-z]$/.test(c) || shown(s).length>=word(s).length) return { ok:false }; s.entry+=c; return { ok:true }; }
 function del(s){ if (!inChain(s) || !s.entry) return { ok:false }; s.entry=s.entry.slice(0,-1); return { ok:true }; }
-function found(s, pts){ const c=cur(s), a=c[s.at-1], b=c[s.at]; s.score+=pts; s.got.push(pts); s.at++; s.open=1; s.entry=''; s.tried=[];
+function found(s, pts){ const c=cur(s), a=c[s.at-1], b=c[s.at]; s.score+=pts; s.got.push(pts); s.at++; s.open=1; s.entry=''; s.tried=[]; s.asked=false;
   if (s.at===c.length-1){ endChain(s,true,''); return { ok:true, right:pts>0, pair:a+b, pts, done:true, clean:s.results[s.results.length-1].clean }; } return { ok:true, right:pts>0, pair:a+b, pts }; }
-const worth = s => Math.max(MIN_PTS, LEVELS[s.level].pts-(s.open-1)*LETTER_COST);
+const worth = s => Math.max(MIN_PTS, LEVELS[s.level].pts-(s.open-1+(s.asked?1:0))*LETTER_COST);
+/* three words to tap, one of them right: the whole EASY chain in free play (2 Jan: 4 played, none finished; PAINT + B__ asked a newcomer to think of a word AND spell it
+   before they had seen one join), and any later word after STUCK?. The wrong ones start the same, fit the squares when they can, and never join in our bank */
+const picking = s => inChain(s) && !s.noHints && (s.level===0 || s.asked);
+function picks(s){ const a=cur(s)[s.at-1], w=word(s), r=rng(s.seed^(s.level*97+s.at*13+5)), no=new Set([...(NEXT[a]||[]), ...cur(s)]);
+  const near=WORDS.filter(x=>x!==a&&!no.has(x)&&!(NEXT[x]||[]).includes(a)).map(x=>({ x, d:(x[0]===w[0]?0:20)+Math.abs(x.length-w.length)+r() })).sort((p,q)=>p.d-q.d).slice(0,2).map(o=>o.x);
+  const all=near.concat(w); for (let i=all.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [all[i],all[j]]=[all[j],all[i]]; } return all; }
 function enterWord(s){
   if (!inChain(s)) return { ok:false }; const g=shown(s), w=word(s);
   if (g.length<w.length) return { ok:false, err:'It has '+w.length+' letters' };
+  return judge(s, g); }
+function pick(s, g){ if (!picking(s) || !picks(s).includes(g)) return { ok:false }; return judge(s, g); }
+function judge(s, g){ const w=word(s);
   if (g===w) return found(s, worth(s));
   if (s.tried.includes(g)){ s.entry=''; return { ok:false, err:'You tried that one' }; }
   s.tried.push(g); s.lives--; s.shakeT=360; s.entry='';
@@ -1425,8 +1435,8 @@ function enterWord(s){
   s.open++; if (s.open>=w.length){ const r=found(s,0); r.given=true; return r; }
   return { ok:true, wrong:true };
 }
-/* free play only: opens one letter without using a miss. It costs points and the clean bonus */
-function help(s){ if (!inChain(s) || s.noHints) return { ok:false }; s.helped=true; s.entry=''; s.open++; if (s.open>=word(s).length){ const r=found(s,0); r.given=true; return r; } return { ok:true }; }
+/* free play only: STUCK? turns the word into three to choose from, without using a miss. It costs points and the clean bonus */
+function help(s){ if (!inChain(s) || s.noHints || picking(s)) return { ok:false }; s.helped=true; s.entry=''; s.asked=true; return { ok:true }; }
 function endChain(s, ok, why){ const L=LEVELS[s.level], clean=ok&&s.lives===MISSES&&!s.helped; if (clean) s.score+=L.clean;
   s.results.push({ level:s.level, ok, why, misses:MISSES-s.lives, words:s.got.filter(p=>p>0).length, of:L.n-2, got:s.got.slice(), pts:s.score-s.level0, helped:s.helped, clean }); s.beat='reveal'; s.beatT=REVEAL_MS; s.complete = why!=='time'; }
 function next(s){ if (s.phase==='play' && s.beat==='reveal'){ s.beatT=0; return { ok:true }; } return { ok:false }; }
@@ -1453,7 +1463,7 @@ const shareSecrets = s => s.chains.flat();
 /* ---- headless export for the gates (skip DOM under Node) ------------------ */
 const HEADLESS = (typeof document === 'undefined');
 if(HEADLESS){
-  module.exports = { CFG, RUN, LEVELS, MISSES, LETTER_COST, MIN_PTS, RUN_MS, REVEAL_MS, NEXT, newRun, stepGame, type, del, enterWord, help, next, cur, word, shown, deal, rng, shareResult, shareSecrets };
+  module.exports = { CFG, RUN, LEVELS, MISSES, LETTER_COST, MIN_PTS, RUN_MS, REVEAL_MS, NEXT, newRun, stepGame, type, del, enterWord, picking, picks, pick, help, next, cur, word, shown, deal, rng, shareResult, shareSecrets };
 }
 
 /* ======================= DOM / RENDER / INPUT (browser) =================== */
@@ -1467,6 +1477,8 @@ if(!HEADLESS){
   function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(); }
   let s=freshRun(), active=true, prevPhase='play';
   const ui = UI0();
+  /* Bot 2969 has something to say about every word that joins (2 Jan 2027) */
+  const JOY=['I have one at home. It is full of toast.','Glitch said that was not a word. Ha!','The Small Boss is nodding.','I felt that one in my left antenna.','Click! Best sound in the world.','Glitch is sulking in a bucket.','I would like two of those, please.','My bolts did a little dance.'];
 
   document.body.classList.add((RUN.w/RUN.h) < 1 ? 'is-portrait' : 'is-landscape');
   function fitCanvas(){ const box=(function(){ /* CONTENT box, not the border box (see the chassis note) */
@@ -1557,20 +1569,27 @@ if(!HEADLESS){
       const ex=TX+w.length*TS+10; ctx.textAlign='left'; ctx.textBaseline='middle';
       if (got!==null&&past){ ctx.fillStyle=got?C.amber:C.muted; ctx.font='24px '+PX; ctx.fillText('+'+got, ex, y+r.t/2); }
       else if (now && ex<RUN.w-60){ ctx.fillStyle=C.muted; ctx.font='24px '+PX; ctx.fillText('+'+worth(s), ex, y+r.t/2); } } }
-  function drawPanel(){ const c=cur(s), rev=s.beat==='reveal', R=s.results[s.results.length-1], msg=s.msgT>0&&s.msg, hint=!rev&&!s.noHints;
+  function drawPanel(){ const c=cur(s), rev=s.beat==='reveal', R=s.results[s.results.length-1], msg=s.msgT>0&&s.msg, pk=picking(s), hint=!rev&&!s.noHints&&!pk;
     ctx.fillStyle='#fff'; rr(12,PY,RUN.w-24,PH,14); ctx.fill();
-    const t = rev ? (R.ok ? (R.clean ? 'Not one miss. Bot 2969 is rattling with joy.' : 'Joined up! That chain would hold a bicycle.') : R.why==='time' ? 'The clock ran out. Here is the whole chain.' : 'Snapped! Here is the whole chain.') : msg ? s.msg : c[s.at-1].toUpperCase()+' + '+word(s)[0].toUpperCase()+' … which word joins on?';
+    const t = rev ? (R.ok ? (R.clean ? 'Not one miss. Bot 2969 is rattling with joy.' : 'Joined up! That chain would hold a bicycle.') : R.why==='time' ? 'The clock ran out. Here is the whole chain.' : 'Snapped! Glitch is swinging on the loose end.') : msg ? s.msg : 'What goes after '+c[s.at-1].toUpperCase()+'? '+(pk?'Tap one.':'It starts with '+word(s)[0].toUpperCase()+'.');
     const v=wrap(t, RUN.w-60-(hint?100:0), 23, 17, '700', 2); ctx.fillStyle=C.ink; ctx.font='700 '+v.z+'px '+F; ctx.textAlign='left'; ctx.textBaseline='middle'; v.L.forEach((l,k)=>ctx.fillText(l, 30, PY+PH/2+1+(k-(v.L.length-1)/2)*(v.z+4)));
     if (hint){ ctx.fillStyle=C.ink; rr(HINT.x,HINT.y,HINT.w,HINT.h,19); ctx.fill(); ctx.fillStyle='#fff'; ctx.font='700 16px '+F; ctx.textAlign='center'; ctx.fillText('STUCK?', HINT.x+HINT.w/2, HINT.y+HINT.h/2+1); } }
   function drawKeys(){ const full=shown(s).length>=word(s).length; ctx.textAlign='center'; ctx.textBaseline='middle';
     for (const K of KEYS){ const go=K.k==='>', del=K.k==='<'; ctx.fillStyle = go ? (full?C.amber:'#2d3a5c') : C.key; rr(K.x,K.y,K.w,K.h,8); ctx.fill(); ctx.fillStyle = go ? (full?C.ink:'#b1bfdc') : '#fff'; ctx.font=(go?'28px ':'36px ')+PX; ctx.fillText(go?'ENTER':del?'⌫':K.k.toUpperCase(), K.x+K.w/2, K.y+K.h/2); } }
+  /* three big buttons where the keyboard goes: each shows the word it would make */
+  const PK=[0,1,2].map(i=>({ x:30, y:KY+i*(KH+KG), w:RUN.w-60, h:KH }));
+  function drawPicks(){ const a=cur(s)[s.at-1].toUpperCase()+' '; ctx.textBaseline='middle'; ctx.textAlign='left';
+    picks(s).forEach((w,i)=>{ const b=PK[i], off=s.tried.includes(w), t=w.toUpperCase(); ctx.fillStyle=off?C.dark:C.key; rr(b.x,b.y,b.w,b.h,14); ctx.fill();
+      ctx.font='40px '+PX; const wa=ctx.measureText(a).width, wt=ctx.measureText(t).width, x=b.x+(b.w-wa-wt)/2, y=b.y+b.h/2;
+      ctx.fillStyle=off?C.link:'#d5def2'; ctx.fillText(a,x,y); ctx.fillStyle=off?C.link:'#fff'; ctx.fillText(t,x+wa,y);
+      if (off){ ctx.fillRect(x,y-2,wa+wt,4); } else { ctx.fillStyle=C.amber; ctx.fillRect(x+wa,y+22,wt-3,5); } }); }
   function drawReveal(){ const R=s.results[s.results.length-1], more=s.complete&&s.level<LEVELS.length-1; ctx.textAlign='center'; ctx.textBaseline='alphabetic';
     ctx.fillStyle=R.ok?C.amber:C.bad; ctx.font='46px '+PX; ctx.fillText(R.ok?(R.clean?'PERFECT CHAIN!':'CHAIN JOINED!'):R.why==='time'?'OUT OF TIME':'THE CHAIN SNAPPED', RUN.w/2, KY+48);
     ctx.fillStyle='#fff'; ctx.font='600 22px '+F; ctx.fillText('+'+R.pts+' points'+(R.clean?', no misses':''), RUN.w/2, KY+84);
     ctx.fillStyle=C.key; rr(RUN.w/2-130,KY+112,260,66,14); ctx.fill(); ctx.fillStyle='#fff'; ctx.font='32px '+PX; ctx.textBaseline='middle'; ctx.fillText(more?'NEXT CHAIN':'SEE RESULTS', RUN.w/2, KY+146); }
   let lastT=0;
   function draw(){ ctx.setTransform(SS,0,0,SS,0,0); const t=performance.now(), d=Math.min(100,t-lastT); lastT=t; if (ui.cheer>0) ui.cheer-=d; if (ui.popT>0) ui.popT-=d;
-    drawTop(); ctx.fillStyle=C.bg; ctx.fillRect(0,RUN.top,RUN.w,RUN.h-RUN.top); drawChain(); drawPanel(); if (s.beat==='reveal') drawReveal(); else drawKeys(); }
+    drawTop(); ctx.fillStyle=C.bg; ctx.fillRect(0,RUN.top,RUN.w,RUN.h-RUN.top); drawChain(); drawPanel(); if (s.beat==='reveal') drawReveal(); else if (picking(s)) drawPicks(); else drawKeys(); }
 
   /* ======================= INPUT ======================= */
   function toGame(e){ const r=cv.getBoundingClientRect(); return { x:(e.clientX-r.left)/r.width*RUN.w, y:(e.clientY-r.top)/r.height*RUN.h }; }
@@ -1578,13 +1597,14 @@ if(!HEADLESS){
   function inBeatNow(){ return active && s.phase==='play' && s.beat==='reveal' && s.beatT<REVEAL_MS-900 && !rulesO.classList.contains('show'); }
   const inside=(p,b,m)=>p.x>=b.x-m&&p.x<=b.x+b.w+m&&p.y>=b.y-m&&p.y<=b.y+b.h+m;
   function after(r){ if (r.err){ blip(300,0.05); say(s,r.err,1600); return; } if (!r.ok) return;
-    if (r.pair){ ui.pop=s.at-1; ui.popT=300; if (!r.done) say(s, r.given?'All the letters are out: '+r.pair.toUpperCase():r.pair.toUpperCase()+'! +'+r.pts, 2200); blip(r.given?300:r.done?(r.clean?880:760):620+s.at*30, r.done?0.35:0.14); if (r.done) ui.cheer=900; }
-    else if (r.lost) blip(160,0.3); else if (r.wrong){ blip(140,0.22); say(s, 'Not that one. Here is another letter.', 2400); } }
+    if (r.pair){ ui.pop=s.at-1; ui.popT=300; if (!r.done) say(s, r.given?'All the letters are out: '+r.pair.toUpperCase():r.pair.toUpperCase()+'! '+JOY[(s.seed+s.level*3+s.at)%JOY.length], 3200); blip(r.given?300:r.done?(r.clean?880:760):620+s.at*30, r.done?0.35:0.14); if (r.done) ui.cheer=900; }
+    else if (r.lost) blip(160,0.3); else if (r.wrong){ blip(140,0.22); say(s, picking(s)?'Not that one. Try another.':'Not that one. Here is another letter.', 2400); } }
   function press(k){ if (k==='<'){ if (del(s).ok) blip(360,0.04); } else if (k==='>') after(enterWord(s)); else if (type(s,k).ok) blip(520,0.03); }
-  function doHelp(){ const r=help(s); if (r.given) after(r); else if (r.ok){ blip(700,0.08); say(s, 'One letter from Bot 2969, free of misses.', 2400); } }
+  function doHelp(){ if (help(s).ok){ blip(700,0.08); say(s, 'Bot 2969 says it is one of these three.', 2400); } }
   cv.style.touchAction='none';
   cv.addEventListener('pointerdown', e=>{ e.preventDefault(); if (inBeatNow()){ next(s); return; } if (!canAct()) return; const p=toGame(e);
-    if (!s.noHints && inside(p,HINT,8)){ doHelp(); return; } const K=KEYS.find(b=>inside(p,b,KG/2)); if (K) press(K.k);
+    if (!s.noHints && inside(p,HINT,8)){ doHelp(); return; }
+    if (picking(s)){ const i=PK.findIndex(b=>inside(p,b,KG/2)), L=picks(s); if (i>=0) after(pick(s,L[i])); else if (p.y>RUN.top){ blip(300,0.04); say(s, 'Tap one of the three words below', 2600); } return; } const K=KEYS.find(b=>inside(p,b,KG/2)); if (K) press(K.k);
     else if (p.y>RUN.top){ blip(300,0.04); say(s, 'Tap the letters below to spell the word', 2600); } });   /* a tap on the word's own squares did nothing (29 Dec, newcomer.js TOUCH) */
   addEventListener('keydown',e=>{
     if (e.key==='Escape'){ if (rulesO.classList.contains('show')) closeRules(); return; }
@@ -1599,7 +1619,7 @@ if(!HEADLESS){
   function idleForPaid(){ s=freshRun(); resetUi(); active=false; }
   function resumeFree(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; overO.classList.remove('show'); }
   /* the first move, for the finger that shows it (hand-layer.js): the next letter of the first word */
-  function hint(){ if (!canAct() || s.level || s.at>1 || s.entry.length>1 || s.lives<MISSES) return null; const c=word(s)[shown(s).length], K=KEYS.find(k=>k.k===c); return K ? { tap:[(K.x+K.w/2)/RUN.w,(K.y+K.h/2)/RUN.h] } : null; }
+  function hint(){ if (!canAct() || s.level || s.at>1 || s.entry.length>1 || s.lives<MISSES) return null; if (picking(s)){ const b=PK[picks(s).indexOf(word(s))]; return { tap:[[(b.x+b.w*.8)/RUN.w,(b.y+b.h*.7)/RUN.h]] }; } const c=word(s)[shown(s).length], K=KEYS.find(k=>k.k===c); return K ? { tap:[[(K.x+K.w/2)/RUN.w,(K.y+K.h/2)/RUN.h]] } : null; }
   window.CHAINBOTEngine = { hint:hint, start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s, shareResult, shareSecrets };
   function endRun(){ active=false; syncHUD();
     const res={ score:s.score|0, chains:okChains()|0, words:wordsAll()|0, timeMs:Math.round(s.timeMs), won:s.won };
@@ -1612,7 +1632,7 @@ if(!HEADLESS){
     if(active && s.phase==='play' && !rulesO.classList.contains('show')){
       acc+=dt; let guard=0;
       while(acc>=TICK && s.phase==='play' && guard<6){ acc-=TICK; const ev=stepGame(s,TICK);
-        if(ev.round){ blip(660,0.12); resetUi(); } if(ev.roundEnd) blip(200,0.2); if(ev.over) blip(150,0.2); guard++; }
+        if(ev.round){ blip(660,0.12); resetUi(); if (s.level===1 && !s.noHints) say(s, 'Now you spell them. STUCK? shows three words.', 6000); } if(ev.roundEnd) blip(200,0.2); if(ev.over) blip(150,0.2); guard++; }
     } else { acc=0; }
     if(s.phase!=='play' && prevPhase==='play' && (s.phase==='dead'||s.phase==='won')) endRun();
     prevPhase=s.phase; syncHUD(); draw(); requestAnimationFrame(frame);
@@ -3551,7 +3571,7 @@ var FB_FAMILY_CODEC = (function(){
   W.__fbHand = { move: move, showing: function () { return !gone && on && box.style.opacity === '1'; } };
 })();
 </script>
-<script id="fb-coach" data-fb-goal="Join each word to the next one" data-fb-touch="Tap the letters, then ENTER" data-fb-keys="Type the word, then Enter" data-fb-gesture="native">
+<script id="fb-coach" data-fb-goal="Join each word to the next one" data-fb-touch="Tap the word that fits" data-fb-keys="Click the word that fits" data-fb-gesture="native">
 /* FinnBots COACH LAYER — the first 30 seconds (brief 1, 2026-10-27).
    Founder: "First 30 seconds of each of the six: starts instantly, the goal is obvious without reading, the first
    death/win feels good." Before this, a first-time player landed on a 115-193 word How to play card and had to read
