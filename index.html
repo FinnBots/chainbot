@@ -1619,7 +1619,7 @@ if(!HEADLESS){
   function idleForPaid(){ s=freshRun(); resetUi(); active=false; }
   function resumeFree(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; overO.classList.remove('show'); }
   /* the first move, for the finger that shows it (hand-layer.js): the next letter of the first word */
-  function hint(){ if (!canAct() || s.level || s.at>1 || s.entry.length>1 || s.lives<MISSES) return null; if (picking(s)){ const b=PK[picks(s).indexOf(word(s))]; return { tap:[[(b.x+b.w*.8)/RUN.w,(b.y+b.h*.7)/RUN.h]] }; } const c=word(s)[shown(s).length], K=KEYS.find(k=>k.k===c); return K ? { tap:[[(K.x+K.w/2)/RUN.w,(K.y+K.h/2)/RUN.h]] } : null; }
+  function hint(){ if (!canAct() || s.level || s.at>1 || s.entry.length>1 || s.lives<MISSES) return null; if (picking(s)){ const b=PK[picks(s).indexOf(word(s))]; return { tap:[[(b.x+b.w*.8)/RUN.w,(b.y+b.h*.3)/RUN.h]] }; } const c=word(s)[shown(s).length], K=KEYS.find(k=>k.k===c); return K ? { tap:[[(K.x+K.w/2)/RUN.w,(K.y+K.h/2)/RUN.h]] } : null; }
   window.CHAINBOTEngine = { hint:hint, start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s, shareResult, shareSecrets };
   function endRun(){ active=false; syncHUD();
     const res={ score:s.score|0, chains:okChains()|0, words:wordsAll()|0, timeMs:Math.round(s.timeMs), won:s.won };
